@@ -5,6 +5,7 @@
  */
 import { Connection, PublicKey, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import type { MarketAccount } from "@pm-amm/sdk";
 import { MARKET_ACCOUNT_SIZE, RPC_URL, USDC_MINT } from "../src/lib/config";
 import { buildTradeIxs, readClient, toRaw, toTransaction, toView } from "../src/lib/pm";
 
@@ -12,7 +13,7 @@ async function main() {
   const conn = new Connection(RPC_URL, "confirmed");
   const client = readClient(conn);
   const all = await client.fetchAllMarkets(MARKET_ACCOUNT_SIZE);
-  const views = all.map((a) => toView(a.publicKey, a.account as any));
+  const views = all.map((a) => toView(a.publicKey, a.account as unknown as MarketAccount));
   const live = views.filter((v) => v.status === "live" && v.collateralMint === USDC_MINT.toBase58()).sort((a, b) => b.liquidity - a.liquidity);
   console.log(`markets: ${views.length} total, ${live.length} live`);
   for (const v of live.slice(0, 8)) console.log(` ${v.pda} ${(v.yesPrice * 100).toFixed(1)}% liq=${v.liquidity.toFixed(0)} left=${v.secondsLeft}s "${v.name}"`);

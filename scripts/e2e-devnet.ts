@@ -5,7 +5,7 @@
  * Wallet: ./.devnet-builder.json (devnet only, git-ignored).
  */
 import fs from "fs";
-import { Connection, Keypair, PublicKey, sendAndConfirmTransaction } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { FAUCET_URL, RPC_URL } from "../src/lib/config";
 import {
   buildCreateIxs, buildTradeIxs, positionOf, readClient, toRaw, toTransaction, toView,
@@ -20,7 +20,7 @@ function loadWallet() {
   return kp;
 }
 
-async function send(conn: Connection, kp: Keypair, ixs: any[]) {
+async function send(conn: Connection, kp: Keypair, ixs: TransactionInstruction[]) {
   const tx = await toTransaction(conn, kp.publicKey, ixs);
   return sendAndConfirmTransaction(conn, tx, [kp], { commitment: "confirmed" });
 }
