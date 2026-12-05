@@ -180,13 +180,13 @@ export async function POST(req: Request, { params }: Ctx) {
     // Top up first-time devnet wallets so one click is enough.
     let funded = false;
     const pos = await positionOf(connection, client, account, market);
-    if (pos.usdc < amount || pos.sol < 0.005) {
+    if (pos.usdc < amount || pos.sol < 0.008) {
       if (!canDrip(account)) {
         return actionError(
           `You need ${amount} test mUSDC and a little devnet SOL. Free top-ups are limited to one per wallet every 10 minutes — try a smaller amount or come back shortly.`,
         );
       }
-      const f = await fundWallet(account);
+      const f = await fundWallet(account, { minUsdc: amount, minSol: 0.012 });
       if (!f.ok) return actionError(`Couldn't send you free test funds: ${f.reason}`);
       funded = true;
       const after = await positionOf(connection, client, account, market);

@@ -190,7 +190,7 @@ export async function getStats() {
 // TREASURY_SECRET_KEY = base58 devnet key holding mUSDC + SOL).
 // ---------------------------------------------------------------------------
 export type FundOutcome =
-  | { ok: true; via: "faucet" | "treasury"; signature: string }
+  | { ok: true; via: string[]; signatures: string[] }
   | { ok: false; reason: string };
 
 function treasury(): Keypair | null {
@@ -203,8 +203,18 @@ function treasury(): Keypair | null {
   }
 }
 
-export async function fundWallet(wallet: PublicKey): Promise<FundOutcome> {
-  let faucetReason = "faucet unavailable";
+async function balancesOf(wallet: PublicKey) {
+  const [lamports, usdc] = await Promise.all([
+    connection.getBalance(wallet),
+    connection
+      .getTokenAccountBalance(getAssociatedTokenAddressSync(USDC_MINT, wallet))
+      .then((b) => Number(b.value.uiAmount ?? 0))
+      .catch(() => 0),
+  ]);
+  return { sol: lamports / LAMPORTS_PER_SOL, usdc };
+}
+
+async function claimFaucet(wallet: PublicKey): Promise<{ signature?: string; error?: string }> {
   try {
     const res = await fetch(FAUCET_URL, {
       method: "POST",
@@ -214,36 +224,80 @@ export async function fundWallet(wallet: PublicKey): Promise<FundOutcome> {
     const body = (await res.json().catch(() => ({}))) as { signature?: string; error?: string };
     if (res.ok && body.signature) {
       await connection.confirmTransaction(body.signature, "confirmed");
-      return { ok: true, via: "faucet", signature: body.signature };
+      return { signature: body.signature };
     }
-    faucetReason = body.error ?? `faucet ${res.status}`;
+    return { error: body.error ?? `faucet ${res.status}` };
   } catch (e) {
-    faucetReason = e instanceof Error ? e.message : String(e);
+    return { error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * Make sure `wallet` holds at least `minUsdc` mUSDC and `minSol` SOL.
+ * mUSDC: pm-AMM faucet first, then the treasury. SOL: the faucet often skips
+ * it ("reserve"), so any shortfall left after the faucet comes from the treasury.
+ */
+export async function fundWallet(
+  wallet: PublicKey,
+  { minUsdc = 10, minSol = 0.012 }: { minUsdc?: number; minSol?: number } = {},
+): Promise<FundOutcome> {
+  const via: string[] = [];
+  const signatures: string[] = [];
+  let bal = await balancesOf(wallet);
+  let faucetError: string | undefined;
+
+  if (bal.usdc < minUsdc || bal.sol < minSol) {
+    const f = await claimFaucet(wallet);
+    if (f.signature) {
+      via.push("faucet");
+      signatures.push(f.signature);
+      bal = await balancesOf(wallet);
+    } else {
+      faucetError = f.error;
+    }
+  }
+  if (bal.usdc >= minUsdc && bal.sol >= minSol) return { ok: true, via, signatures };
 
   const kp = treasury();
-  if (!kp) return { ok: false, reason: faucetReason };
+  if (!kp) {
+    const missing = bal.usdc < minUsdc ? "test mUSDC" : "devnet SOL for fees";
+    return { ok: false, reason: faucetError ?? `The faucet sent no ${missing}` };
+  }
   try {
-    const usdcAmount = toRaw(Number(process.env.TREASURY_DRIP_USDC || 100));
-    const lamports = Math.floor(Number(process.env.TREASURY_DRIP_SOL || 0.05) * LAMPORTS_PER_SOL);
-    const from = getAssociatedTokenAddressSync(USDC_MINT, kp.publicKey);
-    const to = getAssociatedTokenAddressSync(USDC_MINT, wallet);
-    const tx = new Transaction().add(
-      createAssociatedTokenAccountIdempotentInstruction(kp.publicKey, to, wallet, USDC_MINT),
-      createTransferInstruction(from, to, kp.publicKey, usdcAmount),
-    );
-    const sol = await connection.getBalance(wallet);
-    if (sol < 0.03 * LAMPORTS_PER_SOL) {
+    const tx = new Transaction();
+    if (bal.usdc < minUsdc) {
+      const drip = Math.max(Number(process.env.TREASURY_DRIP_USDC || 100), minUsdc);
+      const to = getAssociatedTokenAddressSync(USDC_MINT, wallet);
+      tx.add(
+        createAssociatedTokenAccountIdempotentInstruction(kp.publicKey, to, wallet, USDC_MINT),
+        createTransferInstruction(
+          getAssociatedTokenAddressSync(USDC_MINT, kp.publicKey),
+          to,
+          kp.publicKey,
+          toRaw(drip),
+        ),
+      );
+    }
+    if (bal.sol < minSol) {
+      // Top up to minSol plus a little headroom for the next few trades.
+      const lamports = Math.ceil((minSol - bal.sol + 0.005) * LAMPORTS_PER_SOL);
       tx.add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: wallet, lamports }));
     }
     const signature = await sendAndConfirmTransaction(connection, tx, [kp], {
       commitment: "confirmed",
     });
-    return { ok: true, via: "treasury", signature };
+    via.push("treasury");
+    signatures.push(signature);
+    return { ok: true, via, signatures };
   } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("treasury drip failed:", msg);
+    const empty = /pay transaction fees|insufficient/i.test(msg);
     return {
       ok: false,
-      reason: `${faucetReason}; treasury: ${e instanceof Error ? e.message : String(e)}`,
+      reason: empty
+        ? "Our free devnet SOL reserve is empty right now (it pays first-time users' fees). Please try again soon."
+        : `${faucetError ? `${faucetError}. ` : ""}Free test funds are unavailable right now.`,
     };
   }
 }

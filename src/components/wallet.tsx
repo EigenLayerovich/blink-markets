@@ -55,9 +55,9 @@ interface ActiveWallet {
   client: ReturnType<typeof readClient>;
   refresh: () => Promise<Balances | null>;
   /** Ask for free devnet test funds. Returns an error message or null. */
-  fund: () => Promise<string | null>;
-  /** Make sure the wallet holds at least `usdc` mUSDC and some SOL; tops up if not. */
-  ensureFunds: (usdc: number) => Promise<string | null>;
+  fund: (need?: { usdc?: number; sol?: number }) => Promise<string | null>;
+  /** Make sure the wallet holds `usdc` mUSDC and `sol` SOL (default: enough to trade); tops up if not. */
+  ensureFunds: (usdc: number, sol?: number) => Promise<string | null>;
   /** Sign + send + confirm. Returns the signature. */
   send: (ixs: TransactionInstruction[]) => Promise<string>;
   exportGuestKey: () => string | null;
@@ -121,26 +121,34 @@ function ActiveWalletProvider({ children }: { children: ReactNode }) {
     refresh();
   }, [refresh]);
 
-  const fund = useCallback(async () => {
-    if (!publicKey) return "No wallet yet";
-    const res = await fetch("/api/faucet", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ wallet: publicKey.toBase58() }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; reason?: string };
-    await refresh();
-    return body.ok ? null : (body.reason ?? "Faucet unavailable");
-  }, [publicKey, refresh]);
+  const fund = useCallback(
+    async (need: { usdc?: number; sol?: number } = {}) => {
+      if (!publicKey) return "No wallet yet";
+      const res = await fetch("/api/faucet", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          wallet: publicKey.toBase58(),
+          usdc: need.usdc ?? 100,
+          sol: need.sol,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; reason?: string };
+      await refresh();
+      return body.ok ? null : (body.reason ?? "Faucet unavailable");
+    },
+    [publicKey, refresh],
+  );
 
   const ensureFunds = useCallback(
-    async (usdc: number) => {
+    async (usdc: number, sol = 0.008) => {
       const b = (await refresh()) ?? { sol: 0, usdc: 0 };
-      if (b.usdc >= usdc && b.sol >= 0.005) return null;
-      const err = await fund();
+      if (b.usdc >= usdc && b.sol >= sol) return null;
+      const err = await fund({ usdc: Math.max(usdc, 10), sol: Math.max(sol, 0.012) });
       if (err) return err;
       const after = await refresh();
       if (!after || after.usdc < usdc) return `You have ${after?.usdc.toFixed(2) ?? 0} mUSDC`;
+      if (after.sol < sol) return "Not enough devnet SOL for fees";
       return null;
     },
     [refresh, fund],
@@ -159,7 +167,11 @@ function ActiveWalletProvider({ children }: { children: ReactNode }) {
         sig = await connection.sendRawTransaction(tx.serialize());
       }
       const res = await connection.confirmTransaction(
-        { signature: sig, blockhash: tx.recentBlockhash!, lastValidBlockHeight: tx.lastValidBlockHeight! },
+        {
+          signature: sig,
+          blockhash: tx.recentBlockhash!,
+          lastValidBlockHeight: tx.lastValidBlockHeight!,
+        },
         "confirmed",
       );
       if (res.value.err) throw new Error(`Transaction failed: ${JSON.stringify(res.value.err)}`);

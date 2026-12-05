@@ -44,7 +44,7 @@ export function CreateMarket() {
     setError(null);
     try {
       setStep("Checking test funds…");
-      const fundErr = await w.ensureFunds(liquidity);
+      const fundErr = await w.ensureFunds(liquidity, 0.04);
       if (fundErr) throw new Error(`Couldn't get test funds: ${fundErr}`);
       setStep(w.kind === "wallet" ? "Approve in your wallet…" : "Creating market…");
       const { ixs, market } = await buildCreateIxs(w.client, {

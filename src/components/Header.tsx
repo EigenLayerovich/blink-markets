@@ -19,7 +19,7 @@ export function Header() {
   async function topUp() {
     setBusy(true);
     setNote(null);
-    const err = await w.fund();
+    const err = await w.fund({ usdc: 100, sol: 0.04 });
     setNote(err ?? "Sent free test funds");
     setBusy(false);
     setTimeout(() => setNote(null), 5000);
