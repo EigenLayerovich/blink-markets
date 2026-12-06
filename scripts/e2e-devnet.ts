@@ -8,7 +8,7 @@ import fs from "fs";
 import { Connection, Keypair, PublicKey, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { FAUCET_URL, RPC_URL } from "../src/lib/config";
 import {
-  buildCreateIxs, buildTradeIxs, positionOf, readClient, toRaw, toTransaction, toView,
+  buildClaimIxs, buildCreateIxs, buildResolveIxs, buildTradeIxs, positionOf, readClient, toRaw, toTransaction, toView,
 } from "../src/lib/pm";
 
 const WALLET = process.env.WALLET || ".devnet-builder.json";
@@ -56,5 +56,18 @@ async function main() {
   m = (await client.fetchMarket(market))!;
   console.log("after", toView(market, m));
   console.log("position", await positionOf(conn, client, kp.publicKey, market));
+
+  // RESOLVE=yes|no: wait for close, resolve as the creator, then claim winnings.
+  const side = process.env.RESOLVE as "yes" | "no" | undefined;
+  if (side) {
+    const wait = endTs * 1000 - Date.now() + 5000;
+    console.log(`waiting ${Math.round(wait / 1000)}s for the market to close…`);
+    await new Promise((r) => setTimeout(r, Math.max(wait, 0)));
+    console.log("resolve", side, await send(conn, kp, await buildResolveIxs(client, { signer: kp.publicKey, market, side })));
+    m = (await client.fetchMarket(market))!;
+    console.log("claim", await send(conn, kp, await buildClaimIxs(client, { signer: kp.publicKey, market, account: m, source: "web" })));
+    console.log("final view", toView(market, (await client.fetchMarket(market))!));
+    console.log("final position", await positionOf(conn, client, kp.publicKey, market));
+  }
 }
 main().catch((e) => { console.error(e); process.exit(1); });

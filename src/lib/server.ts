@@ -132,7 +132,9 @@ export async function getAppMarkets(): Promise<MarketView[]> {
     const accounts = await fetchMarketsBatched(pdas);
     return accounts
       .map((m, i) => (m ? toView(pdas[i], m) : null))
-      .filter((v): v is MarketView => !!v && v.collateralMint === USDC_MINT.toBase58());
+      .filter((v): v is MarketView => !!v && v.collateralMint === USDC_MINT.toBase58())
+      // Markets made by scripts/e2e-devnet.ts are tests, not listings.
+      .filter((v) => !v.name.startsWith("E2E"));
   });
 }
 
