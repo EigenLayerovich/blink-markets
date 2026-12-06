@@ -7,9 +7,9 @@ followers buy YES or NO right in their feed. There's no app to open and no sign-
 
 > Built for the Solana **Perps & Prediction Markets** hackathon (Dec 2026). Runs on **Solana devnet** with test mUSDC.
 
-- **Live app:** `https://<your-deployment>` <!-- TODO: fill in after deploy -->
+- **Live app:** https://blink-markets-rho.vercel.app
 - **Demo video:** `<link>` <!-- TODO -->
-- **Live traction (read from chain):** `https://<your-deployment>/stats`
+- **Live traction (read from chain):** https://blink-markets-rho.vercel.app/stats
 
 ## The problem
 

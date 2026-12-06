@@ -1,6 +1,6 @@
 ## Prediction markets you trade inside a post
 
-**Live app:** LIVE_URL · **Repo:** https://github.com/EigenLayerovich/blink-markets · **On-chain traction:** LIVE_URL/stats
+**Live app:** https://blink-markets-rho.vercel.app · **Repo:** https://github.com/EigenLayerovich/blink-markets · **On-chain traction:** https://blink-markets-rho.vercel.app/stats
 
 Ask any yes/no question, get a link, post it on X. The link unfurls as a **Solana Blink**: a live card showing the odds, with `YES $10` / `NO $10` / custom-amount buttons. Followers trade without leaving their feed. The person who created the market earns half of every trading fee.
 
