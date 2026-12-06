@@ -1,0 +1,1 @@
+Prediction markets you trade inside a post. Ask any yes/no question, share the link on X, and followers buy YES or NO right in their feed via a Solana Blink. No app, no sign-up. Priced by the pm-AMM; creators earn half the fees.
