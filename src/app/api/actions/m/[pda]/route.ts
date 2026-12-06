@@ -7,14 +7,7 @@
  * click in an X post is enough.
  */
 import { PublicKey } from "@solana/web3.js";
-import {
-  actionError,
-  actionJson,
-  originOf,
-  pct,
-  preflight,
-  timeLeft,
-} from "@/lib/actions";
+import { actionError, actionJson, originOf, pct, preflight, timeLeft } from "@/lib/actions";
 import { USDC_MINT } from "@/lib/config";
 import {
   buildClaimIxs,
@@ -58,82 +51,106 @@ export async function GET(req: Request, { params }: Ctx) {
   const wrongMint = v.collateralMint !== USDC_MINT.toBase58();
 
   if (wrongMint) {
-    return actionJson({
-      type: "action",
-      icon,
-      title: v.name,
-      description: "This market is not denominated in devnet mUSDC.",
-      label: "Unsupported",
-      disabled: true,
-    });
+    return actionJson(
+      {
+        type: "action",
+        icon,
+        title: v.name,
+        description: "This market is not denominated in devnet mUSDC.",
+        label: "Unsupported",
+        disabled: true,
+      },
+      200,
+      10,
+    );
   }
 
   if (v.status === "resolved") {
-    return actionJson({
-      type: "action",
-      icon,
-      title: v.name,
-      description: `Resolved ${v.winner === "yes" ? "YES" : "NO"}. Holders of ${
-        v.winner === "yes" ? "YES" : "NO"
-      } tokens can claim 1 mUSDC each.`,
-      label: "Claim winnings",
-      links: {
-        actions: [{ type: "transaction", label: "Claim winnings", href: `${base}?op=claim` }],
+    return actionJson(
+      {
+        type: "action",
+        icon,
+        title: v.name,
+        description: `Resolved ${v.winner === "yes" ? "YES" : "NO"}. Holders of ${
+          v.winner === "yes" ? "YES" : "NO"
+        } tokens can claim 1 mUSDC each.`,
+        label: "Claim winnings",
+        links: {
+          actions: [{ type: "transaction", label: "Claim winnings", href: `${base}?op=claim` }],
+        },
       },
-    });
+      200,
+      10,
+    );
   }
 
   if (v.status === "awaiting") {
-    return actionJson({
+    return actionJson(
+      {
+        type: "action",
+        icon,
+        title: v.name,
+        description: `Trading closed. Final odds: YES ${pct(v.yesPrice)}. Waiting for the creator to resolve.`,
+        label: "Awaiting resolution",
+        disabled: true,
+      },
+      200,
+      10,
+    );
+  }
+
+  return actionJson(
+    {
       type: "action",
       icon,
       title: v.name,
-      description: `Trading closed. Final odds: YES ${pct(v.yesPrice)}. Waiting for the creator to resolve.`,
-      label: "Awaiting resolution",
-      disabled: true,
-    });
-  }
-
-  return actionJson({
-    type: "action",
-    icon,
-    title: v.name,
-    description: `YES ${pct(v.yesPrice)} · NO ${pct(1 - v.yesPrice)} · ${timeLeft(
-      v.secondsLeft,
-    )} · $${Math.round(v.liquidity)} liquidity. Prediction market on the pm-AMM (Solana devnet, test mUSDC — new wallets get free test funds).`,
-    label: "Trade",
-    links: {
-      actions: [
-        { type: "transaction", label: `YES ${pct(v.yesPrice)} · $10`, href: `${base}?side=yes&amount=10` },
-        { type: "transaction", label: `NO ${pct(1 - v.yesPrice)} · $10`, href: `${base}?side=no&amount=10` },
-        {
-          type: "transaction",
-          label: "Buy",
-          href: `${base}?side={side}&amount={amount}`,
-          parameters: [
-            {
-              type: "radio",
-              name: "side",
-              label: "Outcome",
-              required: true,
-              options: [
-                { label: `YES (${pct(v.yesPrice)})`, value: "yes", selected: true },
-                { label: `NO (${pct(1 - v.yesPrice)})`, value: "no" },
-              ],
-            },
-            {
-              type: "number",
-              name: "amount",
-              label: "Amount in mUSDC",
-              required: true,
-              min: 1,
-              max: MAX_TRADE,
-            },
-          ],
-        },
-      ],
+      description: `YES ${pct(v.yesPrice)} · NO ${pct(1 - v.yesPrice)} · ${timeLeft(
+        v.secondsLeft,
+      )} · $${Math.round(v.liquidity)} liquidity. Prediction market on the pm-AMM (Solana devnet, test mUSDC — new wallets get free test funds).`,
+      label: "Trade",
+      links: {
+        actions: [
+          {
+            type: "transaction",
+            label: `YES ${pct(v.yesPrice)} · $10`,
+            href: `${base}?side=yes&amount=10`,
+          },
+          {
+            type: "transaction",
+            label: `NO ${pct(1 - v.yesPrice)} · $10`,
+            href: `${base}?side=no&amount=10`,
+          },
+          {
+            type: "transaction",
+            label: "Buy",
+            href: `${base}?side={side}&amount={amount}`,
+            parameters: [
+              {
+                type: "radio",
+                name: "side",
+                label: "Outcome",
+                required: true,
+                options: [
+                  { label: `YES (${pct(v.yesPrice)})`, value: "yes", selected: true },
+                  { label: `NO (${pct(1 - v.yesPrice)})`, value: "no" },
+                ],
+              },
+              {
+                type: "number",
+                name: "amount",
+                label: "Amount in mUSDC",
+                required: true,
+                min: 1,
+                max: MAX_TRADE,
+              },
+            ],
+          },
+        ],
+      },
     },
-  });
+    200,
+    10,
+  );
 }
 
 export async function POST(req: Request, { params }: Ctx) {
@@ -158,11 +175,18 @@ export async function POST(req: Request, { params }: Ctx) {
   try {
     if (op === "claim") {
       if (!m.resolved) return actionError("Market is not resolved yet");
-      const ixs = await buildClaimIxs(client, { signer: account, market, account: m, source: "blink" });
+      const ixs = await buildClaimIxs(client, {
+        signer: account,
+        market,
+        account: m,
+        source: "blink",
+      });
       const tx = await toTransaction(connection, account, ixs);
       return actionJson({
         type: "transaction",
-        transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"),
+        transaction: tx
+          .serialize({ requireAllSignatures: false, verifySignatures: false })
+          .toString("base64"),
         message: "Winnings claimed to your wallet.",
       });
     }
@@ -212,7 +236,9 @@ export async function POST(req: Request, { params }: Ctx) {
     const label = side.toUpperCase();
     return actionJson({
       type: "transaction",
-      transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"),
+      transaction: tx
+        .serialize({ requireAllSignatures: false, verifySignatures: false })
+        .toString("base64"),
       message: `${funded ? "Sent you free test mUSDC. " : ""}Buying ~${shares.toFixed(2)} ${label} for ${amount} mUSDC. Each ${label} pays 1 mUSDC if ${label} wins.`,
       links: {
         next: {

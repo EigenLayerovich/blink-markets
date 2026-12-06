@@ -12,8 +12,15 @@ export const ACTION_HEADERS: Record<string, string> = {
   "X-Blockchain-Ids": DEVNET_CAIP2,
 };
 
-export function actionJson(body: unknown, status = 200) {
-  return NextResponse.json(body, { status, headers: ACTION_HEADERS });
+/** `cacheSecs` > 0 lets Vercel's CDN serve repeat GETs (Blink unfurls) without a function call. */
+export function actionJson(body: unknown, status = 200, cacheSecs = 0) {
+  const headers = cacheSecs
+    ? {
+        ...ACTION_HEADERS,
+        "Cache-Control": `public, s-maxage=${cacheSecs}, stale-while-revalidate=60`,
+      }
+    : ACTION_HEADERS;
+  return NextResponse.json(body, { status, headers });
 }
 
 export function actionError(message: string, status = 400) {
